@@ -1,0 +1,46 @@
+# --- Per-user runtime state (never commit) ---
+# The script writes config to %APPDATA%\ScreenshotSync\config.json
+# That path is outside this repo, but block accidental in-repo copies.
+config.json
+*.config.json
+ScreenshotSync/
+
+# --- Local test artifacts ---
+screenshots_test/
+test_dest/
+*.log
+
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# --- Windows ---
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# --- Linux ---
+*~
+.directory
+.Trash-*
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*.bak
+*.tmp
+
+# --- PowerShell ---
+*.ps1.bak
+*.ps1xml
+
+# --- Misc ---
+*.zip
+*.7z
