@@ -90,7 +90,7 @@ if (-not (Test-Path $configPath)) {
     } elseif ($watchMethod -eq "B") {
         Write-Host ""
         Write-Host "監視先のフルパスを入力してください"
-        Write-Host "例: C:\Users\manag\OneDrive\画像\スクリーンショット"
+        Write-Host "例: C:\Users\<ユーザー名>\OneDrive\画像\スクリーンショット"
         Write-Host ""
         $watchPath = Read-Host "パス"
         $watchPath = $watchPath.Trim()
@@ -223,6 +223,11 @@ $config = Get-Content $configPath -Encoding UTF8 | ConvertFrom-Json
 $watchPath    = $config.WatchPath
 $script:destPath     = $config.DestPath
 $script:keepOriginal = $config.KeepOriginal
+# コマンドラインで -KeepOriginal / -KeepOriginal:$false が明示された場合は
+# config.json の値より優先する(未指定なら config の値を使う)
+if ($PSBoundParameters.ContainsKey('KeepOriginal')) {
+    $script:keepOriginal = [bool]$KeepOriginal
+}
 # 短縮ローカル変数(Test-Path 等で使う)
 $destPath     = $script:destPath
 $keepOriginal = $script:keepOriginal
@@ -255,7 +260,7 @@ Write-Host "==================================================" -ForegroundColor
 Write-Host "  監視先     : $watchPath"
 Write-Host "  転送先     : $destPath"
 Write-Host "  元ファイル : $(if($keepOriginal){'保持'}else{'削除'})"
-Write-Host "  リネーム   : yyyy-MM-dd_HH-mm-ss.png"
+Write-Host "  リネーム   : yyyy-MM-dd_HH-mm-ss.<元の拡張子>"
 Write-Host ""
 Write-Host "  終了するには Ctrl+C または このウィンドウを閉じる"
 Write-Host "  設定変更は ScreenshotSync_Reset.bat を実行"
@@ -265,7 +270,7 @@ Write-Host ""
 # ============================================================
 # ファイル処理サブルーチン
 # ============================================================
-function Process-NewFile {
+function Copy-NewFile {
     param([string]$srcFile, [string]$srcName)
 
     Start-Sleep -Milliseconds 500  # 書き込み開始待ち
@@ -288,15 +293,16 @@ function Process-NewFile {
         return
     }
 
-    # リネーム(日付時刻ベース)
+    # リネーム(日付時刻ベース、元ファイルの拡張子を保持)
+    $srcExt    = [System.IO.Path]::GetExtension($srcFile).ToLower()
     $timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
-    $newName   = "$timestamp.png"
+    $newName   = "$timestamp$srcExt"
     $destFile  = Join-Path $script:destPath $newName
 
     # 同一秒に複数ファイルできた場合の連番対応
     $counter = 2
     while (Test-Path $destFile) {
-        $newName  = "${timestamp}_$counter.png"
+        $newName  = "${timestamp}_$counter$srcExt"
         $destFile = Join-Path $script:destPath $newName
         $counter++
     }
@@ -351,6 +357,13 @@ try {
             Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [HEARTBEAT] 監視中... 既知ファイル数: $($knownFiles.Count)" -ForegroundColor DarkGray
         }
 
+        # 5分に1回 既知リストの掃除(削除済みファイルのエントリを除去)
+        # → 長時間稼働でも $knownFiles が無限に増えないようにする
+        if ($tickCount % 150 -eq 0) {
+            $gone = @($knownFiles.Keys | Where-Object { -not (Test-Path $_) })
+            foreach ($key in $gone) { $knownFiles.Remove($key) }
+        }
+
         # フォルダ内をスキャン
         foreach ($ext in $extensions) {
             $currentFiles = Get-ChildItem -Path $watchPath -Filter $ext -ErrorAction SilentlyContinue
@@ -358,7 +371,7 @@ try {
                 if (-not $knownFiles.ContainsKey($file.FullName)) {
                     # 新規ファイル発見!
                     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [DETECT] 新規ファイル検知: $($file.Name)" -ForegroundColor Yellow
-                    Process-NewFile -srcFile $file.FullName -srcName $file.Name
+                    Copy-NewFile -srcFile $file.FullName -srcName $file.Name
                     $knownFiles[$file.FullName] = $file.LastWriteTime
                 }
             }
